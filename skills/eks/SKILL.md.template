@@ -1,0 +1,138 @@
+---
+name: eks
+description: Query and manage AWS EKS cluster resources via bastion host
+---
+
+# EKS Cluster Access
+
+This skill provides access to AWS EKS cluster resources through an EC2 bastion/workstation using AWS Systems Manager (SSM).
+
+## Environment Configuration
+
+- **AWS Account**: $ACCOUNT_ID
+- **AWS Region**: $AWS_REGION
+- **EKS Cluster**: $SELECTED_CLUSTER
+- **Bastion Host**: $WORKSTATION_NAME ($WORKSTATION_ID)
+
+## CRITICAL: How to Query Kubernetes
+
+**You CANNOT run `kubectl` commands directly from this environment.** The EKS cluster is not directly accessible.
+
+**`kubectl-bastion` is NOT in PATH. You MUST use the full path every time:**
+
+```
+~/.claude/skills/bin/kubectl-bastion <args>
+```
+
+Running `kubectl-bastion <args>` without the full path will fail with "command not found". Always prefix with `~/.claude/skills/bin/`.
+
+### Required Commands
+
+Always use these wrappers — they route kubectl through the bastion via SSM:
+
+#### kubectl-bastion (Primary Method)
+
+```bash
+~/.claude/skills/bin/kubectl-bastion get nodes
+~/.claude/skills/bin/kubectl-bastion get pods --all-namespaces
+~/.claude/skills/bin/kubectl-bastion describe deployment <name> -n <namespace>
+~/.claude/skills/bin/kubectl-bastion logs <pod-name> -n <namespace>
+```
+
+This command:
+- Executes kubectl on the bastion via AWS SSM
+- Returns output after 2-3 second delay (SSM latency)
+- Supports all kubectl commands and flags
+
+#### Interactive Shell: eks-shell
+
+```bash
+~/.claude/skills/bin/eks-shell
+```
+
+Opens an interactive bash session on the bastion with kubectl configured. Use when:
+- Running multiple kubectl commands in sequence
+- Avoiding SSM delay for each command
+- Using interactive kubectl features (`kubectl exec -it`)
+
+## Common Kubernetes Queries
+
+```bash
+# Cluster nodes
+~/.claude/skills/bin/kubectl-bastion get nodes
+
+# All namespaces
+~/.claude/skills/bin/kubectl-bastion get namespaces
+
+# Deployments across all namespaces
+~/.claude/skills/bin/kubectl-bastion get deployments --all-namespaces
+
+# Pods in specific namespace
+~/.claude/skills/bin/kubectl-bastion get pods -n <namespace> -o wide
+
+# Services
+~/.claude/skills/bin/kubectl-bastion get services --all-namespaces
+
+# ConfigMaps
+~/.claude/skills/bin/kubectl-bastion get configmaps -n <namespace>
+
+# Describe resources
+~/.claude/skills/bin/kubectl-bastion describe pod <pod-name> -n <namespace>
+~/.claude/skills/bin/kubectl-bastion describe node <node-name>
+
+# Check logs
+~/.claude/skills/bin/kubectl-bastion logs <pod-name> -n <namespace>
+~/.claude/skills/bin/kubectl-bastion logs <pod-name> -n <namespace> --tail=50
+```
+
+## Helm Operations
+
+If Helm is available on the bastion:
+
+```bash
+~/.claude/skills/bin/kubectl-bastion helm list --all-namespaces
+~/.claude/skills/bin/kubectl-bastion helm status <release-name> -n <namespace>
+```
+
+## Important Notes
+
+1. **Direct kubectl fails** - No direct network access to EKS API from this environment
+2. **SSM latency** - All commands take 2-3 seconds due to SSM overhead
+3. **Valid credentials required** - Run `aws sts get-caller-identity` to verify
+4. **For multiple queries** - Use `~/.claude/skills/bin/eks-shell` for better performance
+
+## Troubleshooting
+
+If kubectl-bastion commands fail:
+
+```bash
+# 1. Check AWS credentials
+aws sts get-caller-identity
+
+# 2. Verify bastion is online in SSM
+aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$WORKSTATION_ID" --region $AWS_REGION
+
+# 3. Test SSM connectivity
+aws ssm start-session --target $WORKSTATION_ID --region $AWS_REGION
+
+# 4. Use interactive shell
+~/.claude/skills/bin/eks-shell
+```
+
+## Usage Examples
+
+```bash
+# "Show me the pods in the default namespace"
+~/.claude/skills/bin/kubectl-bastion get pods -n default
+
+# "What nodes are in the cluster?"
+~/.claude/skills/bin/kubectl-bastion get nodes -o wide
+
+# "Check if deployment X is running"
+~/.claude/skills/bin/kubectl-bastion get deployment X -n <namespace>
+
+# "Show me logs from pod Y"
+~/.claude/skills/bin/kubectl-bastion logs Y -n <namespace> --tail=100
+```
+
+Always use the FULL PATH `~/.claude/skills/bin/kubectl-bastion`. Never use bare `kubectl-bastion` or `kubectl` — both will fail with "command not found".
