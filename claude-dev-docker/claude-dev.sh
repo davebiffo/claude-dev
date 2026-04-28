@@ -60,5 +60,6 @@ else
       --mount type=bind,source=$HOME/.local/share/claude,target=/root/.local/share/claude,readonly \
       --mount type=bind,source=${SCRIPT_DIR}/../skills,target=/root/.claude/skills \
       --mount type=bind,source=${SCRIPT_DIR}/setup-eks-access.sh,target=/usr/local/bin/setup-eks-access.sh,readonly \
+      --mount type=bind,source=${SCRIPT_DIR}/../container_scripts,target=${container_workspace}/container_scripts \
       $docker_image
 fi
