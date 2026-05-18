@@ -27,6 +27,10 @@ chmod 755 /root
 # Create the user
 create_user
 
+# Ensure git credential cache directory exists with correct ownership
+mkdir -p /home/$docker_user/.cache
+chown $docker_user:$docker_user /home/$docker_user/.cache
+
 # Set up home directory links if mounted configs exist
 if [ -f "/root/.gitconfig" ]; then
     cp /root/.gitconfig /home/$docker_user/.gitconfig
