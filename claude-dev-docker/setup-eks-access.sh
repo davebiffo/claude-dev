@@ -201,6 +201,22 @@ if [ -f "$SKILLS_DIR/eks/SKILL.md.template" ]; then
         -e "s|\$ACCOUNT_ID|${ACCOUNT_ID}|g" \
         "$SKILLS_DIR/eks/SKILL.md.template" \
         > "$SKILLS_DIR/eks/SKILL.md"
+
+    # The wrapper passes commands to `aws ssm send-command` using CLI shorthand syntax, which rejects single
+    # quotes and splits on commas. Tell the skill's reader how to work within that.
+    cat >> "$SKILLS_DIR/eks/SKILL.md" << 'LIMITS_EOF'
+
+## Limitations of kubectl-bastion (read before building a command)
+
+The wrapper sends the command through `aws ssm send-command`, and the shorthand parser behind it breaks on some characters. A failure shows only as `Error: Failed to send SSM command` (the real error is hidden), even though credentials and the bastion are fine.
+
+- **Never use `-o jsonpath=...`, `-o go-template=...` or `-o custom-columns=...`.** Their arguments contain single quotes and braces. Use `-o yaml` or `-o json` and filter locally with `grep`, `python3` or `jq`, for example `kubectl-bastion get deployment X -n NS -o yaml | grep -E "image:|mountPath"`. `-o name` and `-o wide` are fine.
+- **No single quotes anywhere in the arguments**, including `sh -c '...'` in `exec`. Run simple commands directly, for example `kubectl-bastion exec POD -n NS -c CONTAINER -- sha256sum /path/file`.
+- **No commas in arguments.** They split the command in two. Use `-l key=value` with one label, or filter the output locally.
+- **`helm` is not supported.** The wrapper always runs `kubectl <args>`, so `kubectl-bastion helm list` fails with `unknown command "helm" for "kubectl"`. Use `eks-shell` for helm.
+- If a call fails with `Failed to send SSM command`, check the arguments for the characters above before suspecting credentials. `aws sts get-caller-identity` and `aws ssm describe-instance-information` confirm credentials and bastion status.
+LIMITS_EOF
+
     echo "Written: skills/eks/SKILL.md"
 else
     echo "WARNING: Template not found at $SKILLS_DIR/eks/SKILL.md.template"
